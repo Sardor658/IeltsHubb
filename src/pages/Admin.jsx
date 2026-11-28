@@ -17,7 +17,7 @@ const Admin = () => {
   const tableRef = useRef(null);
 
   const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? 'http://localhost:5000'
+    ? 'http://localhost:5001'
     : '';
 
   useEffect(() => {
@@ -59,13 +59,22 @@ const Admin = () => {
 
   const handleAdminLogin = (e) => {
     e.preventDefault();
-    if (adminUser === 'sardoradmin' && adminPass === 'sardoradmin123') {
+    fetch(`${API_BASE}/api/admin/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: adminUser, password: adminPass })
+    }).then((response) => {
+      if (!response.ok) {
+        toast.error("Xatolik: Login yoki parol noto'g'ri!");
+        return;
+      }
       sessionStorage.setItem('ielts_admin_logged', 'true');
       setIsAdminLogged(true);
-      toast.success("Hush kelibsiz, Sardor Admin! 🛡️");
-    } else {
-      toast.error("Xatolik: Login yoki parol noto'g'ri!");
-    }
+      toast.success("Admin sifatida muvaffaqiyatli kirdingiz! 🛡️");
+    }).catch((error) => {
+      console.error("Admin login error:", error);
+      toast.error("Serverga ulanishda xatolik yuz berdi.");
+    });
   };
 
   const handleUpdatePlan = async (userId, newPlan) => {
@@ -139,7 +148,7 @@ const Admin = () => {
           </div>
           <input 
             type="text" 
-            placeholder="Admin Login (sardoradmin)" 
+            placeholder="Admin login"
             value={adminUser} 
             onChange={e => setAdminUser(e.target.value)} 
             style={{ padding: '1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', fontSize: '0.95rem', outline: 'none' }} 
@@ -147,7 +156,7 @@ const Admin = () => {
           />
           <input 
             type="password" 
-            placeholder="Parol (sardoradmin123)" 
+            placeholder="Parol"
             value={adminPass} 
             onChange={e => setAdminPass(e.target.value)} 
             style={{ padding: '1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', fontSize: '0.95rem', outline: 'none' }} 
@@ -168,7 +177,7 @@ const Admin = () => {
           <Shield size={36} color="#8b5cf6" />
         </div>
         <div className="header-text-block">
-          <h2 className="admin-title">Sardor's Admin CRM</h2>
+          <h2 className="admin-title">Ahror's Admin CRM</h2>
           <p className="admin-subtitle">Foydalanuvchilarni izlash va Ularning ta'riflarini (PRO / PRO+) faollashtirish</p>
         </div>
       </div>

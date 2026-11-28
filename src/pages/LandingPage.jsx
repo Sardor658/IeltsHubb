@@ -214,7 +214,7 @@ const LandingPage = () => {
 
       {/* 4. Footer */}
       <footer className="landing-footer">
-        <p>© 2026 IELTS HUB. Barcha huquqlar himoyalangan. Sardor tomonidan taqdim etiladi.</p>
+        <p>© 2026 IELTS HUB. Barcha huquqlar himoyalangan. Ahror tomonidan taqdim etiladi.</p>
       </footer>
     </div>
   );

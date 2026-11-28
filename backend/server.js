@@ -3,32 +3,46 @@ import cors from 'cors';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import 'dotenv/config';
+import { MongoClient } from 'mongodb';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-const PORT = 5000;
+const PORT = process.env.PORT || 5001;
 
 app.use(cors());
 app.use(express.json());
 
 const dataPath = path.join(__dirname, 'data.json');
+const mongoUri = process.env.MONGODB_URI;
+const mongoDbName = process.env.MONGODB_DB_NAME || 'ielts_hub';
+const superadminEmail = process.env.SUPERADMIN_EMAIL?.toLowerCase();
+const superadminPassword = process.env.SUPERADMIN_PASSWORD;
+let mongoClient = null;
+let mongoDb = null;
 
-const BUCKET_ID = 'ieltshub_fayzullayev_db_6e33';
-const KV_URL = 'https://kvdb.io/' + BUCKET_ID + '/users';
+async function getMongoDb() {
+  if (!mongoUri) return null;
+  if (mongoDb) return mongoDb;
+
+  mongoClient = new MongoClient(mongoUri);
+  await mongoClient.connect();
+  mongoDb = mongoClient.db(mongoDbName);
+  await mongoDb.collection('users').createIndex({ email: 1 }, { unique: true });
+  return mongoDb;
+}
 
 async function readData() {
   try {
-    const res = await fetch(KV_URL);
-    if (res.ok) {
-      const text = await res.text();
-      if (text && text.trim()) {
-        return JSON.parse(text);
-      }
+    const db = await getMongoDb();
+    if (db) {
+      const users = await db.collection('users').find({}).toArray();
+      return { users };
     }
   } catch (err) {
-    console.error("Failed to read from KVDB, falling back to local file:", err.message);
+    console.error("Failed to read from MongoDB, falling back to local file:", err.message);
   }
 
   // Fallback to local data.json
@@ -49,16 +63,26 @@ async function readData() {
 
 async function writeData(data) {
   try {
-    const res = await fetch(KV_URL, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data)
-    });
-    if (res.ok) {
-      console.log("Successfully saved data to KVDB!");
+    const db = await getMongoDb();
+    if (db) {
+      const users = data.users || [];
+      const collection = db.collection('users');
+
+      if (users.length > 0) {
+        await collection.bulkWrite(
+          users.map((user) => ({
+            replaceOne: {
+              filter: { email: user.email },
+              replacement: user,
+              upsert: true
+            }
+          }))
+        );
+      }
+      console.log("Successfully saved data to MongoDB!");
     }
   } catch (err) {
-    console.error("Failed to write to KVDB:", err.message);
+    console.error("Failed to write to MongoDB:", err.message);
   }
 
   // Local backup write (ignores errors on Vercel read-only filesystem)
@@ -66,6 +90,30 @@ async function writeData(data) {
     await fs.writeFile(dataPath, JSON.stringify(data, null, 2));
   } catch (err) {
     // Silent ignore on serverless read-only filesystem
+  }
+}
+
+async function migrateLocalUsersToMongo() {
+  if (!mongoUri) return;
+
+  try {
+    const db = await getMongoDb();
+    const localData = await fs.readFile(dataPath, 'utf8');
+    const users = JSON.parse(localData).users || [];
+    if (users.length === 0) return;
+
+    await db.collection('users').bulkWrite(
+      users.map((user) => ({
+        replaceOne: {
+          filter: { email: user.email },
+          replacement: user,
+          upsert: true
+        }
+      }))
+    );
+    console.log(`Migrated ${users.length} users to MongoDB.`);
+  } catch (err) {
+    console.error("MongoDB migration failed:", err.message);
   }
 }
 
@@ -253,6 +301,17 @@ app.get('/api/admin/users', async (req, res) => {
   }
 });
 
+app.post('/api/admin/login', (req, res) => {
+  const { email, password } = req.body;
+  if (!superadminEmail || !superadminPassword) {
+    return res.status(503).json({ error: 'Admin login is not configured' });
+  }
+  if (email?.toLowerCase() !== superadminEmail || password !== superadminPassword) {
+    return res.status(401).json({ error: 'Invalid credentials' });
+  }
+  res.json({ success: true });
+});
+
 // Admin Endpoint: Update a specific user's membership plan
 app.post('/api/admin/update-plan', async (req, res) => {
   try {
@@ -273,6 +332,10 @@ app.post('/api/admin/update-plan', async (req, res) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+if (mongoUri) {
+  await migrateLocalUsersToMongo();
+}
 
 app.listen(PORT, () => {
   console.log(`Backend server running on http://localhost:${PORT}`);

@@ -60,10 +60,10 @@ const Packs = () => {
 
   const handleUpgrade = (planType, planName) => {
     const confirmRedirect = window.confirm(
-      `Siz ${planName} tarifini xarid qilmoqchisiz! 💎\n\nUshbu tarifni to'lov orqali faollashtirish uchun administrator Sardor (@the_sardor_official) ning Telegram sahifasiga yo'naltirilasiz. U yerda to'lovni amalga oshirasiz va admin sizga tarifni ochib beradi.\n\nTelegramga o'tishni tasdiqlaysizmi?`
+      `Siz ${planName} tarifini xarid qilmoqchisiz! 💎\n\nUshbu tarifni to'lov orqali faollashtirish uchun administrator Ahror (@the_ahror_official) ning Telegram sahifasiga yo'naltirilasiz. U yerda to'lovni amalga oshirasiz va admin sizga tarifni ochib beradi.\n\nTelegramga o'tishni tasdiqlaysizmi?`
     );
     if (confirmRedirect) {
-      window.open('https://t.me/the_sardor_official', '_blank');
+      window.open('https://t.me/the_ahror_official', '_blank');
     }
   };
 

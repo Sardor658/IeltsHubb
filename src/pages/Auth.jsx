@@ -12,7 +12,7 @@ const Auth = ({ onLogin }) => {
   const [showPassword, setShowPassword] = useState(false);
 
   const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? 'http://localhost:5000'
+    ? 'http://localhost:5001'
     : '';
   
   const getDb = () => {
@@ -20,7 +20,7 @@ const Auth = ({ onLogin }) => {
     if (!db) {
       db = [
         { id: 1, name: 'Alex (Siz)', email: 'alex@example.com', password: '123', plan: 'free', tgStatus: 'Aktiv Seans' },
-        { id: 2, name: 'Sardor', email: 'sardor@example.com', password: '123', plan: 'pro_plus', tgStatus: 'Owner' }
+        { id: 2, name: 'Ahror', email: 'ahror@example.com', password: '123', plan: 'pro_plus', tgStatus: 'Owner' }
       ];
       localStorage.setItem('ielts_users_db', JSON.stringify(db));
       return db;
@@ -158,14 +158,23 @@ const Auth = ({ onLogin }) => {
       navigate('/dashboard');
     } else {
       // Admin maxsus tekshiruvi
-      if (email === 'sardoradmin@gmail.com' && password === 'sardoradmin123') {
-        sessionStorage.setItem('ielts_admin_logged', 'true');
-        localStorage.setItem('ielts_current_user_name', 'Admin Sardor');
-        localStorage.setItem('ielts_user_membership_precise', 'pro_plus');
-        onLogin();
-        toast.success("Admin CRM profiliga muvaffaqiyatli kirdingiz! 🛡️");
-        navigate('/admin');
-        return;
+      try {
+        const adminResponse = await fetch(`${API_BASE}/api/admin/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        if (adminResponse.ok) {
+          sessionStorage.setItem('ielts_admin_logged', 'true');
+          localStorage.setItem('ielts_current_user_name', 'Superadmin');
+          localStorage.setItem('ielts_user_membership_precise', 'pro_plus');
+          onLogin();
+          toast.success("Admin CRM profiliga muvaffaqiyatli kirdingiz! 🛡️");
+          navigate('/admin');
+          return;
+        }
+      } catch (syncErr) {
+        console.error("Admin login request failed:", syncErr);
       }
 
       const user = db.find(u => u.email.toLowerCase() === email.toLowerCase() && u.password === password);

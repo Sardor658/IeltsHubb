@@ -15,7 +15,7 @@ const Leaderboard = () => {
   const currentName = currentUser?.name || localStorage.getItem('ielts_user_name') || 'User';
 
   const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? 'http://localhost:5000'
+    ? 'http://localhost:5001'
     : '';
 
   useEffect(() => {
