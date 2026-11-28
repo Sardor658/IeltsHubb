@@ -2,9 +2,11 @@ import { Target, BarChart2, Calendar as CalIcon, Clock, Flame } from 'lucide-rea
 import { AreaChart, Area, XAxis, Tooltip, ResponsiveContainer, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar } from 'recharts';
 import { useState, useEffect } from 'react';
 import { getTranslation } from '../utils/translations';
+import { useCurrentPlan } from '../utils/api';
 import './Dashboard.css';
 
 const Dashboard = () => {
+  const userMembership = useCurrentPlan();
   const [stats, setStats] = useState({
     targetBand: "0",
     averageScore: "0%",
@@ -145,7 +147,7 @@ const Dashboard = () => {
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                   <h2 style={{ margin: 0 }}>{getTranslation('dashboard', 'welcome', { name: localStorage.getItem('ielts_current_user_name') || 'Foydalanuvchi' })}</h2>
-                  {(localStorage.getItem('ielts_user_membership_precise') || 'free') === 'pro' && (
+                  {userMembership === 'pro' && (
                     <span style={{
                       backgroundColor: 'rgba(139, 92, 246, 0.15)',
                       color: 'var(--primary-color)',
@@ -159,7 +161,7 @@ const Dashboard = () => {
                       🚀 PRO
                     </span>
                   )}
-                  {(localStorage.getItem('ielts_user_membership_precise') || 'free') === 'pro_plus' && (
+                  {userMembership === 'pro_plus' && (
                     <span style={{
                       backgroundColor: 'rgba(217, 119, 6, 0.1)',
                       color: '#d97706',

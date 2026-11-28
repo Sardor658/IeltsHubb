@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
@@ -20,15 +20,78 @@ import FilesPage from './pages/FilesPage';
 
 function App() {
   const [isLoggedIn, setIsLoggedIn] = useState(localStorage.getItem('ielts_user_logged_in') === 'true');
+  const [membershipReady, setMembershipReady] = useState(
+    !isLoggedIn ||
+    sessionStorage.getItem('ielts_admin_logged') === 'true' ||
+    !localStorage.getItem('ielts_current_user_email')
+  );
+
+  useEffect(() => {
+    if (!isLoggedIn || sessionStorage.getItem('ielts_admin_logged') === 'true') {
+      return;
+    }
+
+    const email = localStorage.getItem('ielts_current_user_email');
+    if (!email) return;
+
+    let cancelled = false;
+    const API_BASE = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+      ? 'http://localhost:5001'
+      : '';
+
+    let initialSync = true;
+    const syncMembership = async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/users/membership?email=${encodeURIComponent(email)}`);
+        if (!response.ok) throw new Error(`Membership sync failed (${response.status})`);
+        const { plan } = await response.json();
+        if (
+          ['free', 'pro', 'pro_plus'].includes(plan) &&
+          localStorage.getItem('ielts_user_membership_precise') !== plan
+        ) {
+          localStorage.setItem('ielts_user_membership_precise', plan);
+          window.dispatchEvent(new Event('ielts_profile_update'));
+        }
+      } catch (error) {
+        console.error('Membership sync failed:', error);
+      } finally {
+        if (!cancelled && initialSync) {
+          initialSync = false;
+          setMembershipReady(true);
+        }
+      }
+    };
+
+    syncMembership();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') syncMembership();
+    }, 60_000);
+    window.addEventListener('focus', syncMembership);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', syncMembership);
+    };
+  }, [isLoggedIn]);
 
   const handleLogin = () => {
     localStorage.setItem('ielts_user_logged_in', 'true');
+    setMembershipReady(
+      sessionStorage.getItem('ielts_admin_logged') === 'true' ||
+      !localStorage.getItem('ielts_current_user_email')
+    );
     setIsLoggedIn(true);
   };
 
   return (
     <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID || "274855913473-o2iluirqai5jl32rbera2getdoqpr7c9.apps.googleusercontent.com"}>
       <Router>
+        {isLoggedIn && !membershipReady ? (
+          <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', color: '#64748b' }}>
+            Tarif ma’lumotlari yangilanmoqda...
+          </div>
+        ) : (
         <Routes>
         {isLoggedIn ? (
           // Logged In (Protected) Routes
@@ -58,6 +121,7 @@ function App() {
           </>
         )}
       </Routes>
+      )}
     </Router>
     <Toaster 
       position="top-right" 

@@ -5,6 +5,9 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import 'dotenv/config';
 import { MongoClient } from 'mongodb';
+import { createHmac, timingSafeEqual } from 'crypto';
+import { Buffer } from 'node:buffer';
+import process from 'node:process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,8 +23,42 @@ const mongoUri = process.env.MONGODB_URI;
 const mongoDbName = process.env.MONGODB_DB_NAME || 'ielts_hub';
 const superadminEmail = process.env.SUPERADMIN_EMAIL?.toLowerCase();
 const superadminPassword = process.env.SUPERADMIN_PASSWORD;
+const allowedPlans = new Set(['free', 'pro', 'pro_plus']);
 let mongoClient = null;
 let mongoDb = null;
+
+const createAdminToken = () => {
+  const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+  const signature = createHmac('sha256', superadminPassword)
+    .update(String(expiresAt))
+    .digest('base64url');
+  return `${expiresAt}.${signature}`;
+};
+
+const isValidAdminToken = (token) => {
+  if (!superadminPassword || !token) return false;
+  const [expiresAt, signature] = token.split('.');
+  if (!expiresAt || !signature || Number(expiresAt) <= Date.now()) return false;
+
+  const expected = createHmac('sha256', superadminPassword)
+    .update(expiresAt)
+    .digest();
+  let actual;
+  try {
+    actual = Buffer.from(signature, 'base64url');
+  } catch {
+    return false;
+  }
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+};
+
+const requireAdmin = (req, res, next) => {
+  const token = req.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (!isValidAdminToken(token)) {
+    return res.status(401).json({ error: 'Admin authentication required' });
+  }
+  next();
+};
 
 async function getMongoDb() {
   if (!mongoUri) return null;
@@ -54,7 +91,9 @@ async function readData() {
       const initialData = { users: [] };
       try {
         await fs.writeFile(dataPath, JSON.stringify(initialData, null, 2));
-      } catch (writeErr) {}
+      } catch (writeErr) {
+        console.error('Failed to initialize local data file:', writeErr.message);
+      }
       return initialData;
     }
     throw error;
@@ -62,35 +101,27 @@ async function readData() {
 }
 
 async function writeData(data) {
-  try {
-    const db = await getMongoDb();
-    if (db) {
-      const users = data.users || [];
-      const collection = db.collection('users');
+  const db = await getMongoDb();
+  if (db) {
+    const users = data.users || [];
+    const collection = db.collection('users');
 
-      if (users.length > 0) {
-        await collection.bulkWrite(
-          users.map((user) => ({
-            replaceOne: {
-              filter: { email: user.email },
-              replacement: user,
-              upsert: true
-            }
-          }))
-        );
-      }
-      console.log("Successfully saved data to MongoDB!");
+    if (users.length > 0) {
+      await collection.bulkWrite(
+        users.map((user) => ({
+          replaceOne: {
+            filter: { email: user.email },
+            replacement: user,
+            upsert: true
+          }
+        }))
+      );
     }
-  } catch (err) {
-    console.error("Failed to write to MongoDB:", err.message);
+    console.log("Successfully saved data to MongoDB!");
+    return;
   }
 
-  // Local backup write (ignores errors on Vercel read-only filesystem)
-  try {
-    await fs.writeFile(dataPath, JSON.stringify(data, null, 2));
-  } catch (err) {
-    // Silent ignore on serverless read-only filesystem
-  }
+  await fs.writeFile(dataPath, JSON.stringify(data, null, 2));
 }
 
 async function migrateLocalUsersToMongo() {
@@ -104,9 +135,11 @@ async function migrateLocalUsersToMongo() {
 
     await db.collection('users').bulkWrite(
       users.map((user) => ({
-        replaceOne: {
+        updateOne: {
           filter: { email: user.email },
-          replacement: user,
+          update: {
+            $setOnInsert: { ...user, plan: user.plan || 'free' }
+          },
           upsert: true
         }
       }))
@@ -254,7 +287,7 @@ app.post('/api/users/update', async (req, res) => {
 // Endpoint to register user (idempotent – only creates if not exists)
 app.post('/api/users/register', async (req, res) => {
   try {
-    const { email, name, stars, time, coins, streak, practices } = req.body;
+    const { email, name, username, stars, time, coins, streak, practices } = req.body;
     if (!email) return res.status(400).json({ error: 'Email is required' });
 
     const data = await readData();
@@ -262,39 +295,73 @@ app.post('/api/users/register', async (req, res) => {
 
     if (!exists) {
       const today = todayStr();
-      data.users.push({
+      const newUser = {
         email,
         name: name || 'User',
+        username: username || '',
         avatar: req.body.avatar || null,
+        plan: 'free',
         stars: stars || 0,
         time: time || 0,
         streak: streak || 0,
         coins: coins || 0,
         practices: practices || 0,
         lastPracticeDate: today
-      });
+      };
+      data.users.push(newUser);
       await writeData(data);
+      return res.json({ success: true, plan: newUser.plan });
     } else {
       // Update name and avatar if changed
       let changed = false;
       if (name && exists.name !== name) { exists.name = name; changed = true; }
+      if (username && exists.username !== username) { exists.username = username; changed = true; }
       if (req.body.avatar && exists.avatar !== req.body.avatar) { exists.avatar = req.body.avatar; changed = true; }
+      if (!allowedPlans.has(exists.plan)) { exists.plan = 'free'; changed = true; }
       if (changed) {
         await writeData(data);
       }
+      return res.json({ success: true, plan: exists.plan });
     }
-
-    res.json({ success: true });
   } catch (error) {
     console.error('Error registering user:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
-// Admin Endpoint: Get all registered users
-app.get('/api/admin/users', async (req, res) => {
+
+app.get('/api/users/membership', async (req, res) => {
+  try {
+    const email = String(req.query.email || '').trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: 'Email is required' });
+
+    const data = await readData();
+    const user = (data.users || []).find(
+      (entry) => entry.email?.toLowerCase() === email
+    );
+    if (!user) return res.status(404).json({ error: 'User not found' });
+
+    res.json({ plan: allowedPlans.has(user.plan) ? user.plan : 'free' });
+  } catch (error) {
+    console.error('Error fetching user membership:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Admin Endpoint: Get registered users and optionally filter by name or email
+app.get('/api/admin/users', requireAdmin, async (req, res) => {
   try {
     const data = await readData();
-    res.json(data.users || []);
+    const query = String(req.query.search || '').trim().toLowerCase();
+    const users = (data.users || []).filter((user) => {
+      if (!query) return true;
+      return [user.name, user.email, user.username]
+        .some((value) => String(value || '').toLowerCase().includes(query));
+    });
+    const safeUsers = users.map((user) => ({
+      ...Object.fromEntries(Object.entries(user).filter(([key]) => key !== 'password')),
+      plan: allowedPlans.has(user.plan) ? user.plan : 'free'
+    }));
+    res.json(safeUsers);
   } catch (error) {
     console.error('Error fetching admin users:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -309,14 +376,14 @@ app.post('/api/admin/login', (req, res) => {
   if (email?.toLowerCase() !== superadminEmail || password !== superadminPassword) {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
-  res.json({ success: true });
+  res.json({ success: true, token: createAdminToken() });
 });
 
 // Admin Endpoint: Update a specific user's membership plan
-app.post('/api/admin/update-plan', async (req, res) => {
+app.post('/api/admin/update-plan', requireAdmin, async (req, res) => {
   try {
     const { email, plan } = req.body;
-    if (!email || !plan) {
+    if (!email || !allowedPlans.has(plan)) {
       return res.status(400).json({ error: 'Email and plan are required' });
     }
     const data = await readData();
@@ -324,7 +391,7 @@ app.post('/api/admin/update-plan', async (req, res) => {
     if (user) {
       user.plan = plan;
       await writeData(data);
-      return res.json({ success: true });
+      return res.json({ success: true, plan: user.plan });
     }
     res.status(404).json({ error: 'User not found' });
   } catch (error) {

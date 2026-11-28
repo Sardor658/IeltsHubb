@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Camera, Upload, Save, User, Mail, Calendar, Lock, Award, Flame, Clock, Shield } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { getTranslation } from '../utils/translations';
+import { useCurrentPlan } from '../utils/api';
 import './Profile.css';
 
 const presetAvatars = [
@@ -23,18 +24,7 @@ const Profile = () => {
   // User identifiers
   const initialEmail = localStorage.getItem('ielts_current_user_email') || 'alex@example.com';
 
-  // React state for reactive plan updates
-  const [plan, setPlan] = useState(localStorage.getItem('ielts_user_membership_precise') || 'free');
-
-  useEffect(() => {
-    const handleProfileUpdate = () => {
-      setPlan(localStorage.getItem('ielts_user_membership_precise') || 'free');
-    };
-    window.addEventListener('ielts_profile_update', handleProfileUpdate);
-    return () => {
-      window.removeEventListener('ielts_profile_update', handleProfileUpdate);
-    };
-  }, []);
+  const plan = useCurrentPlan();
 
   // Form states
   const [fullName, setFullName] = useState(localStorage.getItem('ielts_current_user_name') || 'Alex (Siz)');

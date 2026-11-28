@@ -53,6 +53,7 @@ const Topbar = () => {
     localStorage.removeItem('ielts_user_membership_precise');
     localStorage.removeItem('ielts_current_user_avatar');
     sessionStorage.removeItem('ielts_admin_logged');
+    sessionStorage.removeItem('ielts_admin_token');
     window.location.reload();
   };
 

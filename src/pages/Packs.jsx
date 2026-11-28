@@ -1,13 +1,14 @@
 import { Clock, Users, Check, Star, Gem, Zap, Award } from 'lucide-react';
 import { useState } from 'react';
 import { getTranslation } from '../utils/translations';
+import { useCurrentPlan } from '../utils/api';
 import { toast } from 'react-hot-toast';
 import './Packs.css';
 
 const Packs = () => {
   const [activeSection, setActiveSection] = useState('premium'); // 'premium' | 'courses'
   const [filter, setFilter] = useState('All');
-  const [userMembership, setUserMembership] = useState(localStorage.getItem('ielts_user_membership_precise') || 'free');
+  const userMembership = useCurrentPlan();
 
   const packsData = [
     {
@@ -69,7 +70,7 @@ const Packs = () => {
 
   const handleDowngrade = () => {
     localStorage.setItem('ielts_user_membership_precise', 'free');
-    setUserMembership('free');
+    window.dispatchEvent(new Event('ielts_profile_update'));
     toast.success("Tarifingiz muvaffaqiyatli bepul (Free) rejimiga qaytarildi. 🎁");
   };
 

@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Settings, Globe, Sun, Moon, Award, Calendar, Bell, Shield, Sparkles, Check, ArrowLeft } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import { getTranslation } from '../utils/translations';
+import { useCurrentPlan } from '../utils/api';
 import './SettingsPage.css';
 
 const SettingsPage = () => {
@@ -12,18 +13,7 @@ const SettingsPage = () => {
   const currentLang = localStorage.getItem('ielts_lang') || 'UZ';
   const currentTheme = localStorage.getItem('ielts_theme') || 'light';
 
-  // React state for reactive plan updates
-  const [plan, setPlan] = useState(localStorage.getItem('ielts_user_membership_precise') || 'free');
-
-  useEffect(() => {
-    const handleProfileUpdate = () => {
-      setPlan(localStorage.getItem('ielts_user_membership_precise') || 'free');
-    };
-    window.addEventListener('ielts_profile_update', handleProfileUpdate);
-    return () => {
-      window.removeEventListener('ielts_profile_update', handleProfileUpdate);
-    };
-  }, []);
+  const plan = useCurrentPlan();
 
   // Stats loading
   const getInitialStats = () => {

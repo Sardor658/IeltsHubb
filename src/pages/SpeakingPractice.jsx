@@ -4,7 +4,7 @@ import {
   ArrowLeft, BookOpen, Mic, CheckCircle2, Play, Square, RotateCcw, 
   HelpCircle, Sparkles, MessageCircle, AlertTriangle 
 } from 'lucide-react';
-import { updateBackendStats } from '../utils/api';
+import { updateBackendStats, useCurrentPlan } from '../utils/api';
 import './SpeakingPractice.css';
 
 // Rich IELTS Speaking Topics Dataset
@@ -813,7 +813,7 @@ const SpeakingPractice = ({ initialViewState = 'hub', selectedTest = null, onClo
   }, []);
 
   // Update dynamic progress count locally
-  const userMembership = localStorage.getItem('ielts_user_membership_precise') || 'free';
+  const userMembership = useCurrentPlan();
   const unlockedCount = userMembership === 'pro_plus' ? Infinity : (userMembership === 'pro' ? 8 : 5);
 
   const mappedTopics = speakingTopics.map((t, idx) => ({ ...t, isLocked: idx >= unlockedCount }));
@@ -1186,6 +1186,7 @@ const SpeakingPractice = ({ initialViewState = 'hub', selectedTest = null, onClo
 
           <div className="topics-grid">
             {localTopics.map((topic, index) => {
+              const isLocked = index >= unlockedCount;
               // Custom borders for colorful aesthetic
               const colors = ['#6366f1', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899'];
               const borderColor = colors[index % colors.length];
@@ -1193,18 +1194,18 @@ const SpeakingPractice = ({ initialViewState = 'hub', selectedTest = null, onClo
               return (
                 <div 
                   key={topic.id} 
-                  className={`topic-card ${topic.isLocked ? 'topic-card-locked' : ''}`}
-                  style={{ borderBottomColor: topic.isLocked ? '#94a3b8' : borderColor }}
-                  onClick={() => startPractice(topic)}
+                  className={`topic-card ${isLocked ? 'topic-card-locked' : ''}`}
+                  style={{ borderBottomColor: isLocked ? '#94a3b8' : borderColor }}
+                  onClick={() => startPractice({ ...topic, isLocked })}
                 >
                   <div>
                     <div className="topic-emoji-wrapper">
-                      {topic.isLocked ? '🔒' : topic.emoji}
+                      {isLocked ? '🔒' : topic.emoji}
                     </div>
                     <h3 className="topic-card-title">{topic.title}</h3>
                     
                     <div className="topic-badges">
-                      {topic.isLocked ? (
+                      {isLocked ? (
                         <span className="t-badge t-badge-locked">🔒 PREMIUM</span>
                       ) : (
                         <span className="t-badge t-badge-free">FREE</span>
@@ -1226,7 +1227,7 @@ const SpeakingPractice = ({ initialViewState = 'hub', selectedTest = null, onClo
                         className="progress-bar-fill" 
                         style={{ 
                           width: `${(topic.progress / topic.totalQuestions) * 100}%`,
-                          backgroundColor: topic.isLocked ? '#cbd5e1' : borderColor
+                          backgroundColor: isLocked ? '#cbd5e1' : borderColor
                         }}
                       />
                     </div>
@@ -1249,25 +1250,28 @@ const SpeakingPractice = ({ initialViewState = 'hub', selectedTest = null, onClo
           </div>
 
           <div className="cambridge-grid-list">
-            {localCambridgeTests.map((testCard) => (
-              <div key={testCard.id} className={`cam-test-card ${testCard.isLocked ? 'cam-test-card-locked' : ''}`} onClick={() => testCard.isLocked && handleStartCambridgeTest(testCard)}>
-                {testCard.isLocked ? (
-                  <span className="cam-badge cam-badge-locked">🔒 PREMIUM</span>
-                ) : (
-                  <span className="cam-badge">Full Test</span>
-                )}
-                <h3 className="cam-card-title">{testCard.title}</h3>
-                <button 
-                  className={`cam-take-btn ${testCard.isLocked ? 'cam-btn-locked' : ''}`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleStartCambridgeTest(testCard);
-                  }}
-                >
-                  {testCard.isLocked ? '🔒 Ochish' : 'Take Test'}
-                </button>
-              </div>
-            ))}
+            {localCambridgeTests.map((testCard, index) => {
+              const isLocked = index >= unlockedCount;
+              return (
+                <div key={testCard.id} className={`cam-test-card ${isLocked ? 'cam-test-card-locked' : ''}`} onClick={() => isLocked && handleStartCambridgeTest({ ...testCard, isLocked })}>
+                  {isLocked ? (
+                    <span className="cam-badge cam-badge-locked">🔒 PREMIUM</span>
+                  ) : (
+                    <span className="cam-badge">Full Test</span>
+                  )}
+                  <h3 className="cam-card-title">{testCard.title}</h3>
+                  <button
+                    className={`cam-take-btn ${isLocked ? 'cam-btn-locked' : ''}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleStartCambridgeTest({ ...testCard, isLocked });
+                    }}
+                  >
+                    {isLocked ? '🔒 Ochish' : 'Take Test'}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

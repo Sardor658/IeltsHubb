@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { Clock, Leaf, Layers, Search, ChevronDown, CheckCircle2, ArrowLeft } from 'lucide-react';
 import SpeakingPractice from './SpeakingPractice';
 import { getTranslation } from '../utils/translations';
-import { updateBackendStats } from '../utils/api';
+import { updateBackendStats, useCurrentPlan } from '../utils/api';
 import './ModulePractice.css';
 
 const ModulePractice = () => {
@@ -11,6 +11,7 @@ const ModulePractice = () => {
   const navigate = useNavigate();
 
   const activeModuleId = moduleId?.toLowerCase();
+  const userMembership = useCurrentPlan();
   const [activeSpeakingTest, setActiveSpeakingTest] = useState(null);
 
   const [showTimerModal, setShowTimerModal] = useState(false);
@@ -134,7 +135,6 @@ const ModulePractice = () => {
     return tests;
   };
 
-  const userMembership = localStorage.getItem('ielts_user_membership_precise') || 'free';
   const unlockedCount = userMembership === 'pro_plus' ? Infinity : 
                         (userMembership === 'pro' ? 8 : 
                         (userMembership.endsWith('_promo') ? 6 : 5));

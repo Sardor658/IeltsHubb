@@ -73,6 +73,7 @@ const Auth = ({ onLogin }) => {
             body: JSON.stringify({
               email: user.email,
               name: user.name,
+              username: localStorage.getItem('ielts_current_user_username') || user.username || '',
               avatar: googleAvatar,
               stars: localStats.stars || 0,
               time: localStats.practiceTimeMinutes || 0,
@@ -141,6 +142,7 @@ const Auth = ({ onLogin }) => {
           body: JSON.stringify({
             email: newUser.email,
             name: newUser.name,
+            username: newUser.username || newUser.name,
             avatar: null,
             stars: 0,
             time: 0,
@@ -165,6 +167,8 @@ const Auth = ({ onLogin }) => {
           body: JSON.stringify({ email, password })
         });
         if (adminResponse.ok) {
+          const { token } = await adminResponse.json();
+          sessionStorage.setItem('ielts_admin_token', token);
           sessionStorage.setItem('ielts_admin_logged', 'true');
           localStorage.setItem('ielts_current_user_name', 'Superadmin');
           localStorage.setItem('ielts_user_membership_precise', 'pro_plus');
@@ -193,6 +197,7 @@ const Auth = ({ onLogin }) => {
             body: JSON.stringify({
               email: user.email,
               name: user.name,
+              username: localStorage.getItem('ielts_current_user_username') || user.username || '',
               avatar: currentAvatar,
               stars: localStats.stars || 0,
               time: localStats.practiceTimeMinutes || 0,
